@@ -1,0 +1,53 @@
+version: '3.8'
+
+services:
+  # 1. Main Flash Loan Routing Server & UI Client
+  oskayi-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: oskayi-execution-engine
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - NODE_ENV=production
+      - DATABASE_URL=postgresql://oskayi_admin:oskayi_secure_pass@oskayi-db:5432/oskayi_capital?sslmode=disable
+      - REDIS_URL=redis://oskayi-cache:6379/0
+      - BASE_MAINNET_RPC_URL=${BASE_MAINNET_RPC_URL:-https://mainnet.base.org}
+      - PLATFORM_OPERATOR_PRIVATE_KEY=${PLATFORM_OPERATOR_PRIVATE_KEY}
+    depends_on:
+      - oskayi-db
+      - oskayi-cache
+    restart: always
+
+  # 2. Production-grade PostgreSQL Database
+  oskayi-db:
+    image: postgres:15-alpine
+    container_name: oskayi-postgres
+    ports:
+      - "5432:5432"
+    environment:
+      - POSTGRES_USER=oskayi_admin
+      - POSTGRES_PASSWORD=oskayi_secure_pass
+      - POSTGRES_DB=oskayi_capital
+    volumes:
+      - oskayi-db-data:/var/lib/postgresql/data
+    restart: always
+
+  # 3. Redis Cache for MEV opportunity indexing & mempool scanning signals
+  oskayi-cache:
+    image: redis:7-alpine
+    container_name: oskayi-redis
+    ports:
+      - "6379:6379"
+    command: redis-server --requirepass oskayi_redis_pass
+    volumes:
+      - oskayi-redis-data:/data
+    restart: always
+
+volumes:
+  oskayi-db-data:
+    driver: local
+  oskayi-redis-data:
+    driver: local

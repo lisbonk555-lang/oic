@@ -1,0 +1,6 @@
+{
+  "name": "Oskayi Instant Capital",
+  "description": "Instant Capital. Instant Execution. Powered by Flash Loans. Institutional-grade DeFi platform supporting multi-route smart trading, automated risk recovery, asset upgrades, and loan optimization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
