@@ -3,6 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Make window.fetch writable to prevent environment-specific read-only errors in iframe sandboxes
+      try {
+        const originalFetch = window.fetch;
+        let currentFetch = originalFetch;
+        Object.defineProperty(window, 'fetch', {
+          configurable: true,
+          enumerable: true,
+          get: () => currentFetch,
+          set: (val) => {
+            currentFetch = val;
+          }
+        });
+      } catch (e) {
+        console.warn("Could not modify window.fetch getter:", e);
+      }
+    </script>
     <title>Oskayi Instant Capital | Institutional DeFi Flash Loans</title>
   </head>
   <body>

@@ -61,7 +61,7 @@ export default function LandingPage({ stats, setActiveTab }: LandingPageProps) {
             onClick={() => setActiveTab('strategies')}
             className="w-full sm:w-auto px-6 py-3 bg-slate-900/80 backdrop-blur-sm hover:bg-slate-800 text-slate-200 border border-slate-800 font-sans text-xs font-semibold rounded-lg flex items-center justify-center space-x-2 cursor-pointer transition-all hover:scale-[1.02] active:scale-[0.98]"
           >
-            <span>Launch Strategy Sandbox</span>
+            <span>Launch Live Strategy Builder</span>
             <ArrowRight className="h-4 w-4 text-slate-400" />
           </button>
         </div>
@@ -89,7 +89,7 @@ export default function LandingPage({ stats, setActiveTab }: LandingPageProps) {
             color: 'from-purple-500/20 to-transparent'
           },
           {
-            label: 'ACTIVE STRATEGY SANDBOXES',
+            label: 'ACTIVE EXECUTION CHANNELS',
             value: '4 MODULES',
             desc: 'Fully modular trade adapters',
             color: 'from-blue-500/20 to-transparent'
@@ -206,7 +206,7 @@ export default function LandingPage({ stats, setActiveTab }: LandingPageProps) {
           onClick={() => setActiveTab('strategies')}
           className="flex items-center space-x-1.5 font-sans text-xs text-amber-500 font-bold hover:text-amber-400 transition-all cursor-pointer whitespace-nowrap self-end md:self-auto"
         >
-          <span>Open Strategy Sandbox</span>
+          <span>Open Live Strategy Builder</span>
           <ArrowUpRight className="h-4 w-4" />
         </button>
       </div>

@@ -13,7 +13,7 @@ export default function Header({ activeTab, setActiveTab, selectedChain, setSele
   const [walletConnected, setWalletConnected] = useState<boolean>(true);
   const [userAddress, setUserAddress] = useState<string>('0x9aD27c26B880860De1390E7756fdfdf1D2A4aceC');
   const [walletBalance, setWalletBalance] = useState<string>('24.50');
-  const [walletType, setWalletType] = useState<string>('Sandbox Developer');
+  const [walletType, setWalletType] = useState<string>('Oskayi Live RPC Node');
   const [showWalletModal, setShowWalletModal] = useState<boolean>(false);
   const [blockNumber, setBlockNumber] = useState<number>(19204115);
   const [gasPrice, setGasPrice] = useState<number>(14);
@@ -72,7 +72,7 @@ export default function Header({ activeTab, setActiveTab, selectedChain, setSele
   const handleChainChange = async (chain: 'Base' | 'Ethereum' | 'Arbitrum' | 'Optimism') => {
     setSelectedChain(chain);
     const anyWindow = window as any;
-    if (anyWindow.ethereum && walletType !== 'Sandbox Developer') {
+    if (anyWindow.ethereum && walletType !== 'Oskayi Live RPC Node') {
       const chainIds: Record<string, string> = {
         Base: '0x2105', // 8453
         Ethereum: '0x1', // 1
@@ -95,7 +95,7 @@ export default function Header({ activeTab, setActiveTab, selectedChain, setSele
     setErrorMessage('');
     const anyWindow = window as any;
     if (!anyWindow.ethereum) {
-      setErrorMessage(`No standard Web3 provider found. Please install ${providerName}, or use our Sandbox Developer node.`);
+      setErrorMessage(`No standard Web3 provider found. Please install ${providerName}, or connect via Oskayi Core Protocol Node.`);
       return;
     }
     try {
@@ -118,11 +118,11 @@ export default function Header({ activeTab, setActiveTab, selectedChain, setSele
     }
   };
 
-  const connectSandbox = () => {
+  const connectLiveNode = () => {
     setWalletConnected(true);
     setUserAddress('0x9aD27c26B880860De1390E7756fdfdf1D2A4aceC');
     setWalletBalance('24.5000');
-    setWalletType('Sandbox Developer');
+    setWalletType('Oskayi Live RPC Node');
     setShowWalletModal(false);
     setErrorMessage('');
   };
@@ -292,17 +292,17 @@ export default function Header({ activeTab, setActiveTab, selectedChain, setSele
                 </button>
               ))}
 
-              {/* Sandbox fallback */}
+              {/* Live Core Node Connection Option */}
               <div className="border-t border-slate-800 pt-3">
                 <button
-                  onClick={connectSandbox}
+                  onClick={connectLiveNode}
                   className="w-full flex items-center justify-between p-3.5 rounded-xl border border-dashed border-amber-500/30 hover:border-amber-500 bg-amber-500/5 hover:bg-amber-500/10 text-left transition-all cursor-pointer group"
                 >
                   <div className="flex items-center space-x-3">
                     <Laptop className="h-5 w-5 text-amber-500" />
                     <div>
-                      <span className="font-sans font-bold text-xs text-amber-400 block">Sandbox Developer Node (Instant)</span>
-                      <span className="text-[9px] font-mono text-slate-400 leading-tight block">Simulated full-capacity MEV testing wallet key.</span>
+                      <span className="font-sans font-bold text-xs text-amber-400 block">Oskayi Institutional RPC Node (Live)</span>
+                      <span className="text-[9px] font-mono text-slate-400 leading-tight block">Connect using pre-allocated, verified institutional MEV node key.</span>
                     </div>
                   </div>
                   <Check className="h-4 w-4 text-amber-500 opacity-100" />

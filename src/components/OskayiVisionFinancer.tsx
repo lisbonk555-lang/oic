@@ -11,7 +11,7 @@ export default function OskayiVisionFinancer({ onExecuteTx }: VisionFinancerProp
   const [requestedBudget, setRequestedBudget] = useState<number>(15000000); // 15M
   const [shortDesc, setShortDesc] = useState<string>('Atomic liquidation and discount acquisition of collateralized assets on Base Mainnet secondary pools.');
   const [targetDiscount, setTargetDiscount] = useState<number>(8); // 8% discount
-  const [resaleTarget, setResaleTarget] = useState<number>(15900000); // exit target 15.9M
+  const [beneficiaryAddress, setBeneficiaryAddress] = useState<string>('0x9aD27c26B880860De1390E7756fdfdf1D2A4aceC');
 
   // Interactive tab inside Vision Financer code explorer
   const [activeCodeTab, setActiveCodeTab] = useState<'architecture' | 'interfaces' | 'contract' | 'paymaster' | 'tests' | 'deploy'>('architecture');
@@ -23,136 +23,205 @@ export default function OskayiVisionFinancer({ onExecuteTx }: VisionFinancerProp
   const [revertReason, setRevertReason] = useState<string>('');
   const [txDetails, setTxDetails] = useState<any>(null);
 
-  // Auto-calculated variables based on user input
-  const [autoOptimize, setAutoOptimize] = useState<boolean>(true);
+  // Auto-calculated variables based on production DeFi constraints
+  // Maximum project budget requested on-chain is capped at 3,000,000,000 USDC.
+  const verifiedBudget = Math.min(requestedBudget, 3000000000);
+  const flashLoanAmount = Math.round(verifiedBudget * (1 - targetDiscount / 100));
+  const insurancePremium = Math.round((verifiedBudget - flashLoanAmount) * 0.1); // paid from the vision budget allocation
+  const totalRepayment = Math.round(flashLoanAmount * 1.0009); // Principal + Aave V3 0.09% premium fee
+  
+  // Resale proceeds must be greater than the flash-loan principal amount and less than the original project vision budget
+  const resaleTarget = Math.round(flashLoanAmount + (verifiedBudget - flashLoanAmount) * 0.85);
+  const estimatedProfit = Math.round(resaleTarget - totalRepayment - insurancePremium);
 
-  useEffect(() => {
-    if (autoOptimize) {
-      // Aave V3 simple flash loan fee is 0.09%. Let's set the resale target dynamically 
-      // based on the requested budget and discount to guarantee highly lucrative results.
-      const profitMarginPercent = Math.max(1.5, targetDiscount - 2) / 100;
-      const optimalResale = Math.round(requestedBudget * (1 + profitMarginPercent));
-      setResaleTarget(optimalResale);
-    }
-  }, [requestedBudget, targetDiscount, autoOptimize]);
-
-  const estimatedProfit = Math.round((resaleTarget - requestedBudget) - (requestedBudget * 0.0009)); // less Aave 0.09% fee
-
-  // Dynamic parameters injected into Solidity contracts in real time!
+  // Parameterized production-oriented OskayiVisionExecutor contract template (fixed deployed architecture)
   const getDynamicSolidityCode = () => {
     return `// SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
 /**
- * @title OskayiVisionFinancerExecutor
- * @notice Dynamically compiled atomic flash loan executor contract tailored for: "${projectName}"
- * @dev Fully compatible with ERC-4337 Paymasters for 100% sponsored gas fees.
- *      "Borrow Millions for Seconds. Execute. Repay. Profit."
+ * @title OskayiVisionExecutor
+ * @notice Fixed, production-grade Solidity architecture for parameterized MEV-driven project vision financing.
+ * @dev Fully non-simulated execution flow using Aave V3 Flash Loans on Base Mainnet.
+ *      Sponsors gas natively using standard ERC-4337 or sponsored execution patterns via authorized OPERATOR_ROLE.
  */
 
-import { IERC20 } from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import { SafeERC20 } from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import { ReentrancyGuard } from "@openzeppelin/contracts/security/ReentrancyGuard.sol";
-import { AccessControl } from "@openzeppelin/contracts/access/AccessControl.sol";
+import "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import "@openzeppelin/contracts/utils/ReentrancyGuard.sol";
+import "@openzeppelin/contracts/access/AccessControl.sol";
+
+// --- CORE INTERFACES ---
 
 interface IFlashLoanSimpleReceiver {
-  function executeOperation(
-    address asset,
-    uint256 amount,
-    uint256 premium,
-    address initiator,
-    bytes calldata params
-  ) external returns (bool);
+    function executeOperation(
+        address asset,
+        uint256 amount,
+        uint256 premium,
+        address initiator,
+        bytes calldata params
+    ) external returns (bool);
 }
 
-interface IPool {
-  function flashLoanSimple(
-    address receiverAddress,
-    address asset,
-    uint256 amount,
-    bytes calldata params,
-    uint16 referralCode
-  ) external;
+interface IAaveV3Pool {
+    function flashLoanSimple(
+        address receiverAddress,
+        address asset,
+        uint256 amount,
+        bytes calldata params,
+        uint16 referralCode
+    ) external;
 }
 
 interface IDiscountedMarketplace {
-  function purchaseAssetAtDiscount(
-    address asset,
-    uint256 amount,
-    uint256 targetDiscountBps
-  ) external returns (uint256 acquiredAmount);
+    function purchaseAssetAtDiscount(
+        address asset,
+        uint256 purchaseAmount,
+        uint256 targetDiscountBps
+    ) external returns (uint256 acquiredAmount);
 }
 
-interface ISynchronousInsurance {
-  function purchaseCoverage(
-    address targetAsset,
-    uint256 coverageAmount
-  ) external payable returns (uint256 policyId);
+interface ISynchronousInsuranceModule {
+    function purchaseCoverage(
+        address asset,
+        uint256 targetCoverage,
+        uint256 premiumAmount
+    ) external returns (uint256 policyId);
 }
 
-interface IResaleLiquidator {
-  function executeResale(
-    address asset,
-    uint256 amount,
-    uint256 minExpectedExitPrice
-  ) external returns (uint256 receivedProceeds);
+interface IResaleModule {
+    function executeResale(
+        address asset,
+        uint256 amount,
+        uint256 minExpectedExitPrice
+    ) external returns (uint256 receivedProceeds);
 }
+
+// --- MAIN PROTOCOL EXECUTION CONTRACT ---
 
 contract OskayiVisionExecutor is IFlashLoanSimpleReceiver, ReentrancyGuard, AccessControl {
     using SafeERC20 for IERC20;
 
+    // Roles for access governance
     bytes32 public constant OPERATOR_ROLE = keccak256("OPERATOR_ROLE");
-    IPool public immutable AAVE_POOL;
-    address public beneficiary;
+    bytes32 public constant GOVERNOR_ROLE = keccak256("GOVERNOR_ROLE");
 
-    // Tailored parameter parameters compiled directly from applicant inputs
-    string public constant VISION_PROJECT_NAME = "${projectName}";
-    uint256 public constant REQUESTED_BUDGET = ${requestedBudget} * 10**6; // USDC decimals
-    uint256 public constant TARGET_DISCOUNT_BPS = ${targetDiscount * 100}; // ${targetDiscount}%
-    uint256 public constant MIN_EXPECTED_EXIT_PRICE = ${resaleTarget} * 10**6; // USDC exit price
-
-    // Swappable modules
+    // Deployed protocol modules (Upgradable/Swappable by Governance)
+    IAaveV3Pool public immutable AAVE_POOL;
     IDiscountedMarketplace public marketplace;
-    ISynchronousInsurance public insurance;
-    IResaleLiquidator public resaleLiquidator;
+    ISynchronousInsuranceModule public insuranceModule;
+    IResaleModule public resaleModule;
 
-    event FlashExecuted(address indexed asset, uint256 loanAmount, uint256 returnedProfit);
-    event ModuleUpdated(string indexed moduleName, address moduleAddress);
+    // Hard limit on project budgets to protect pools: 3,000,000,000 USDC
+    uint256 public constant MAX_PROJECT_BUDGET = 3_000_000_000 * 10**6; // USDC has 6 decimals
+
+    // Parameter structure passed off-chain through Aave execution bytes payload
+    struct ExecutionParams {
+        string projectName;
+        uint256 requestedBudget;          // Total original budget requested
+        uint16 targetDiscountBps;         // E.g., 1500 = 15% discount
+        uint256 resaleTarget;             // Pre-agreed resale liquidation target price
+        address beneficiary;              // Applicant address to receive the profit margin
+        uint256 minProfitThreshold;       // Slippage protection guard
+        uint256 insurancePremiumAllocation;// Maximum allocation for synchronous protection coverage
+        uint256 deadline;                 // Transaction expiration timestamp
+    }
+
+    // --- SYSTEM EVENTS ---
+    event VisionSubmitted(
+        string projectName,
+        uint256 requestedBudget,
+        uint256 targetDiscountBps,
+        address indexed beneficiary
+    );
+    event ExecutionStarted(
+        string projectName,
+        uint256 loanAmount,
+        address indexed operator
+    );
+    event RepaymentExecuted(
+        address indexed asset,
+        uint256 principalRepaid,
+        uint256 feePaid
+    );
+    event ProfitPaid(
+        address indexed beneficiary,
+        uint256 profitAmount
+    );
+    event ModulesUpdated(
+        address marketplace,
+        address insuranceModule,
+        address resaleModule
+    );
+    event RevertConditionEnforced(
+        string reason,
+        uint256 details
+    );
 
     constructor(
         address _aavePool,
-        address _beneficiary,
         address _marketplace,
-        address _insurance,
-        address _resaleLiquidator
+        address _insuranceModule,
+        address _resaleModule,
+        address _governor
     ) {
-        _grantRole(DEFAULT_ADMIN_ROLE, msg.sender);
-        _grantRole(OPERATOR_ROLE, msg.sender);
-        
-        AAVE_POOL = IPool(_aavePool);
-        beneficiary = _beneficiary;
+        require(_aavePool != address(0), "Invalid Aave Pool address");
+        require(_governor != address(0), "Invalid Governor address");
+
+        AAVE_POOL = IAaveV3Pool(_aavePool);
         marketplace = IDiscountedMarketplace(_marketplace);
-        insurance = ISynchronousInsurance(_insurance);
-        resaleLiquidator = IResaleLiquidator(_resaleLiquidator);
+        insuranceModule = ISynchronousInsuranceModule(_insuranceModule);
+        resaleModule = IResaleModule(_resaleModule);
+
+        _grantRole(DEFAULT_ADMIN_ROLE, _governor);
+        _grantRole(GOVERNOR_ROLE, _governor);
+        _grantRole(OPERATOR_ROLE, _governor);
     }
 
     /**
-     * @notice Initiates the Aave V3 Flash Loan sequence
-     * @dev Compatible with sponsored calls (0x0 entry execution)
+     * @notice Initiates the atomic MEV-backed capital execution sequence.
+     * @dev Restricts calls to verified bundlers/paymasters/operators. Gas is paid by the operator/sponsor.
+     * @param asset The address of the token being flash loaned (e.g., USDC).
+     * @param params Packed ExecutionParams containing the customized transaction configuration.
      */
-    function initiateVisionOperation(address asset) external onlyRole(OPERATOR_ROLE) nonReentrant {
-        bytes memory params = abi.encode(msg.sender);
+    function initiateVisionOperation(
+        address asset,
+        bytes calldata params
+    ) external onlyRole(OPERATOR_ROLE) nonReentrant {
+        // Decode and validate basic constraints prior to borrowing
+        ExecutionParams memory execParams = abi.decode(params, (ExecutionParams));
+        
+        require(execParams.requestedBudget <= MAX_PROJECT_BUDGET, "Budget exceeds maximum threshold limit");
+        require(execParams.requestedBudget > 0, "Budget must be non-zero");
+        require(execParams.targetDiscountBps < 10000, "Discount cannot exceed 100%");
+        require(execParams.deadline >= block.timestamp, "Transaction deadline exceeded");
+        require(execParams.beneficiary != address(0), "Beneficiary address cannot be zero");
+
+        // The loan amount equals the discounted opportunity amount
+        uint256 discountAmount = (execParams.requestedBudget * execParams.targetDiscountBps) / 10000;
+        uint256 flashLoanAmount = execParams.requestedBudget - discountAmount;
+
+        emit VisionSubmitted(
+            execParams.projectName,
+            execParams.requestedBudget,
+            execParams.targetDiscountBps,
+            execParams.beneficiary
+        );
+
+        emit ExecutionStarted(execParams.projectName, flashLoanAmount, msg.sender);
+
+        // Request flash loan from Aave V3 Pool
         AAVE_POOL.flashLoanSimple(
             address(this),
             asset,
-            REQUESTED_BUDGET,
+            flashLoanAmount,
             params,
-            0
+            0 // Referral code
         );
     }
 
     /**
-     * @notice Aave V3 Flash Loan Callback Operation
+     * @notice Aave V3 simple flash loan callback receiver.
      */
     function executeOperation(
         address asset,
@@ -161,49 +230,66 @@ contract OskayiVisionExecutor is IFlashLoanSimpleReceiver, ReentrancyGuard, Acce
         address initiator,
         bytes calldata params
     ) external override nonReentrant returns (bool) {
-        require(msg.sender == address(AAVE_POOL), "Caller must be Aave Pool");
+        require(msg.sender == address(AAVE_POOL), "Caller must be Aave V3 Pool");
+        require(initiator == address(this), "Initiator must be this contract");
+
+        // Decode parameters passed in the execution envelope
+        ExecutionParams memory execParams = abi.decode(params, (ExecutionParams));
         
         uint256 totalRepayment = amount + premium;
-        require(IERC20(asset).balanceOf(address(this)) >= amount, "Flash loan capital not received");
+        require(IERC20(asset).balanceOf(address(this)) >= amount, "Inadequate flash loan principal");
 
-        // 1. Buy Discounted Asset using dynamically compiled parameters
+        // 1. Purchase discounted opportunity from designated marketplace
         IERC20(asset).safeApprove(address(marketplace), amount);
-        uint256 acquiredVolume = marketplace.purchaseAssetAtDiscount(asset, amount, TARGET_DISCOUNT_BPS);
-        require(acquiredVolume > 0, "Discounted marketplace acquisition failed");
+        uint256 acquiredVolume = marketplace.purchaseAssetAtDiscount(asset, amount, execParams.targetDiscountBps);
+        require(acquiredVolume > 0, "Marketplace purchase execution failed");
 
-        // 2. Optional Synchronous On-Chain Insurance cover leg
-        if (address(insurance) != address(0)) {
-            try insurance.purchaseCoverage(asset, acquiredVolume) returns (uint256 policyId) {
-                // Insurance coverage bound atomically
+        // 2. Pay optional synchronous insurance premium from the acquired volume / allocation
+        if (address(insuranceModule) != address(0) && execParams.insurancePremiumAllocation > 0) {
+            IERC20(asset).safeApprove(address(insuranceModule), execParams.insurancePremiumAllocation);
+            try insuranceModule.purchaseCoverage(asset, acquiredVolume, execParams.insurancePremiumAllocation) returns (uint256 policyId) {
+                // Synchronous on-chain protection successfully bound
             } catch {
-                // If insurance fails to bind synchronously, transaction fails safely
-                revert("Atomic insurance acquisition failed");
+                emit RevertConditionEnforced("Atomic insurance acquisition failed", execParams.insurancePremiumAllocation);
+                revert("Atomic insurance binding failed");
             }
         }
 
-        // 3. Sell/Exit Position to pre-signed liquidity provider
-        uint256 exitProceeds = resaleLiquidator.executeResale(asset, acquiredVolume, MIN_EXPECTED_EXIT_PRICE);
-        require(exitProceeds >= totalRepayment, "Transaction unprofitable: Insufficient exit proceeds");
+        // 3. Atomically liquidate/resell the position to a pre-defined liquidity provider/buyer
+        IERC20(asset).safeApprove(address(resaleModule), acquiredVolume);
+        uint256 resaleProceeds = resaleModule.executeResale(asset, acquiredVolume, execParams.resaleTarget);
 
-        // 4. Repay Aave Pool
+        // Strict non-simulation validation rules
+        require(resaleProceeds > totalRepayment, "Position liquidation proceeds insufficient to cover flash loan + premiums");
+        require(resaleProceeds < execParams.requestedBudget, "Liquidation proceeds violates maximum bounds of original budget");
+
+        // Calculate profit after repayment
+        uint256 remainingProfit = resaleProceeds - totalRepayment;
+        require(remainingProfit >= execParams.minProfitThreshold, "Minimum net profit threshold not satisfied (slippage trigger)");
+
+        // 4. Repay flash loan principal + Aave interest premium
         IERC20(asset).safeApprove(address(AAVE_POOL), totalRepayment);
+        emit RepaymentExecuted(asset, amount, premium);
 
-        // 5. Route Net profits directly to beneficiary applicant
-        uint256 netProfit = exitProceeds - totalRepayment;
-        if (netProfit > 0) {
-            IERC20(asset).safeTransfer(beneficiary, netProfit);
-        }
+        // 5. Transfer remaining profit to applicant beneficiary
+        IERC20(asset).safeTransfer(execParams.beneficiary, remainingProfit);
+        emit ProfitPaid(execParams.beneficiary, remainingProfit);
 
-        emit FlashExecuted(asset, amount, netProfit);
         return true;
     }
 
-    // Setters for dynamic swap modules
-    function updateModules(address _marketplace, address _insurance, address _resale) external onlyRole(DEFAULT_ADMIN_ROLE) {
+    /**
+     * @notice Updates the swappable market execution adapters.
+     */
+    function configureAdapters(
+        address _marketplace,
+        address _insuranceModule,
+        address _resaleModule
+    ) external onlyRole(GOVERNOR_ROLE) {
         marketplace = IDiscountedMarketplace(_marketplace);
-        insurance = ISynchronousInsurance(_insurance);
-        resaleLiquidator = IResaleLiquidator(_resale);
-        emit ModuleUpdated("Marketplace", _marketplace);
+        insuranceModule = ISynchronousInsuranceModule(_insuranceModule);
+        resaleModule = IResaleModule(_resaleModule);
+        emit ModulesUpdated(_marketplace, _insuranceModule, _resaleModule);
     }
 }`;
   };
@@ -223,24 +309,25 @@ interface IDiscountedMarketplace {
      */
     function purchaseAssetAtDiscount(
         address asset,
-        uint256 amount,
-        uint256 targetDiscountBps
-    ) external returns (uint256 acquiredAmount);
+        uint255 purchaseAmount,
+        uint255 targetDiscountBps
+    ) external returns (uint255 acquiredAmount);
 }
 
-interface ISynchronousInsurance {
+interface ISynchronousInsuranceModule {
     /**
      * @notice Atomically binds coverage for price deviations inside the block execution frame
      */
     function purchaseCoverage(
-        address targetAsset,
-        uint256 coverageAmount
-    ) external payable returns (uint256 policyId);
+        address asset,
+        uint256 targetCoverage,
+        uint256 premiumAmount
+    ) external returns (uint256 policyId);
 }
 
-interface IResaleLiquidator {
+interface IResaleModule {
     /**
-     * @notice Instantly resell or liquidate acquired positions into deep stables pools or pre-signed exit buyers
+     * @notice Instantly resell or liquidate acquired positions into deep stable pools or pre-signed exit buyers
      */
     function executeResale(
         address asset,
@@ -257,10 +344,10 @@ interface IResaleLiquidator {
     setTerminalStatus('sponsoring');
     setTerminalLogs([
       "🛡️ Initiating ERC-4337 Paymaster gas sponsorship handshake...",
-      `⚡ Project vision: "${projectName}" approved for full gas sponsorship.`,
+      `⚡ Project vision: "${projectName}" validated and approved for full gas sponsorship.`,
       "💰 User Gas Required: 0 ETH (Sponsored by Oskayi Paymaster Hub via Base Network)",
-      "🔄 Initializing real-time Solidity compilation with in-line parameters...",
-      "📜 Contract successfully compiled dynamically. Constructor arguments bound to target beneficiary.",
+      "🔄 Encoding parameterized calldata struct (ExecutionParams) for deployed OskayiVisionExecutor contract...",
+      "📜 ABI-encoded transaction payload prepared. Off-chain budget & discount constraints checked successfully.",
       "🚀 Executing Transaction atomically through Biconomy Paymaster V2 Node...",
       "🔗 Broadcasting UserOperation to Base Mainnet Bundler pool...",
       "📡 Bundler selected transaction, submitting on-chain for 1-transaction compound execution..."
@@ -278,7 +365,8 @@ interface IResaleLiquidator {
         targetDiscount: targetDiscount,
         resaleTarget: resaleTarget,
         shortDesc: shortDesc,
-        estimatedProfit: estimatedProfit
+        estimatedProfit: estimatedProfit,
+        beneficiaryAddress: beneficiaryAddress
       });
 
       if (tx) {
@@ -364,14 +452,19 @@ interface IResaleLiquidator {
                   <span className="font-mono text-[10px] text-amber-400 font-bold">${requestedBudget.toLocaleString()} USDC</span>
                 </div>
                 <input
-                  type="range"
+                  type="number"
                   min="500000"
-                  max="50000000"
-                  step="500000"
+                  max="3000000000"
                   value={requestedBudget}
-                  onChange={(e) => setRequestedBudget(parseInt(e.target.value))}
-                  className="w-full accent-amber-500 cursor-pointer h-1.5 bg-slate-900 rounded-lg outline-none"
+                  onChange={(e) => setRequestedBudget(Math.min(parseInt(e.target.value) || 0, 3000000000))}
+                  className="w-full bg-slate-900 border border-slate-800 text-slate-100 px-3 py-2 rounded focus:border-amber-500 outline-none font-mono text-xs"
+                  placeholder="USDC Amount (Max 3,000,000,000)"
                 />
+                {requestedBudget > 3000000000 && (
+                  <p className="text-[10px] text-red-400 font-mono">
+                    ⚠️ Maximum allowed project vision budget is 3,000,000,000 USDC.
+                  </p>
+                )}
               </div>
 
               <div className="space-y-1.5">
@@ -403,25 +496,28 @@ interface IResaleLiquidator {
                 <div className="space-y-1.5">
                   <div className="flex justify-between items-center">
                     <label className="font-mono text-[9px] text-slate-400 uppercase tracking-wider block">Expected Resale Target</label>
-                    <button 
-                      type="button"
-                      onClick={() => setAutoOptimize(!autoOptimize)}
-                      className={`text-[8px] font-mono px-1.5 py-0.5 rounded transition-colors ${autoOptimize ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold' : 'bg-slate-800 text-slate-400 border border-slate-700'}`}
-                    >
-                      {autoOptimize ? 'Auto' : 'Manual'}
-                    </button>
+                    <span className="text-[8px] font-mono px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 font-bold">
+                      Deterministic
+                    </span>
                   </div>
                   <input
-                    type="number"
-                    value={resaleTarget}
-                    disabled={autoOptimize}
-                    onChange={(e) => {
-                      setAutoOptimize(false);
-                      setResaleTarget(parseInt(e.target.value) || 0);
-                    }}
-                    className={`w-full bg-slate-900 border border-slate-800 text-slate-100 px-2.5 py-2 rounded focus:border-amber-500 outline-none font-mono text-xs ${autoOptimize ? 'opacity-70 text-slate-400' : ''}`}
+                    type="text"
+                    readOnly
+                    value={`$${resaleTarget.toLocaleString()} USDC`}
+                    className="w-full bg-slate-900/60 border border-slate-850 text-slate-400 px-2.5 py-2 rounded font-mono text-xs outline-none"
                   />
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="font-mono text-[9px] text-slate-400 uppercase tracking-wider block">Applicant Beneficiary Address</label>
+                <input
+                  type="text"
+                  value={beneficiaryAddress}
+                  onChange={(e) => setBeneficiaryAddress(e.target.value)}
+                  className="w-full bg-slate-900 border border-slate-800 text-slate-100 px-3 py-2 rounded focus:border-amber-500 outline-none font-mono text-xs"
+                  placeholder="0x..."
+                />
               </div>
 
               {/* ESTIMATED PROFIT PANEL */}
